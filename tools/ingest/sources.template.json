@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "kind": "script",
+    "name": "<resource name exactly as on QUL>",
+    "licence": "<paste the Licence tab text verbatim. If it says 'We don't have copyright information', keep offlineOk false>",
+    "attribution": "<credit line the licence requires, shown in the app>",
+    "originUrl": "https://qul.tarteel.ai/resources/quran-script/<id>",
+    "version": "<date downloaded>",
+    "offlineOk": false
+  },
+  {
+    "id": 2,
+    "kind": "translation",
+    "name": "<translation name>",
+    "licence": "<verbatim>",
+    "attribution": "<credit line>",
+    "originUrl": "https://qul.tarteel.ai/resources/translation/<id>",
+    "version": "<date downloaded>",
+    "offlineOk": false
+  }
+]

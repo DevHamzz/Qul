@@ -1,0 +1,383 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────── Content (static, read-only at runtime, versioned) ─────────────
+
+model ContentSource {
+  id           Int      @id @default(autoincrement())
+  kind         String // script | translation | tafsir | recitation | segments | layout | morphology | surah_info
+  name         String
+  language     String?
+  originUrl    String // e.g. https://qul.tarteel.ai/resources/...
+  licence      String // recorded verbatim from the resource page
+  attribution  String // text shown in-app
+  offlineOk    Boolean  @default(false) // licence permits redistribution/offline packaging
+  status       String   @default("pending") // pending | approved | blocked
+  version      String
+  checksum     String
+  importedAt   DateTime @default(now())
+  translations Translation[]
+  tafsirSource TafsirSource?
+  reciter      Reciter?
+
+  @@unique([kind, name, version])
+}
+
+model Surah {
+  id            Int     @id // 1..114
+  nameArabic    String
+  nameSimple    String
+  revelation    String?
+  ayahCount     Int
+  ayahs         Ayah[]
+}
+
+model Ayah {
+  id          Int    @id @default(autoincrement())
+  surahId     Int
+  ayahNumber  Int
+  juz         Int
+  page        Int?
+  textUthmani String // stored exactly as imported, never edited
+  surah       Surah  @relation(fields: [surahId], references: [id])
+  words       QuranWord[]
+  translations TranslationEntry[]
+  tafsirEntries TafsirEntry[]
+
+  @@unique([surahId, ayahNumber])
+  @@index([juz])
+  @@index([page])
+}
+
+model QuranWord {
+  id           Int    @id @default(autoincrement())
+  ayahId       Int
+  position     Int
+  textArabic   String
+  transliteration String?
+  meaning      String?
+  ayah         Ayah   @relation(fields: [ayahId], references: [id])
+
+  @@unique([ayahId, position])
+}
+
+model Translation {
+  id        Int    @id @default(autoincrement())
+  sourceId  Int    @unique
+  name      String
+  language  String
+  source    ContentSource @relation(fields: [sourceId], references: [id])
+  entries   TranslationEntry[]
+}
+
+model TranslationEntry {
+  translationId Int
+  ayahId        Int
+  text          String
+  translation   Translation @relation(fields: [translationId], references: [id])
+  ayah          Ayah        @relation(fields: [ayahId], references: [id])
+
+  @@id([translationId, ayahId])
+}
+
+model TafsirSource {
+  id       Int    @id @default(autoincrement())
+  sourceId Int    @unique
+  name     String
+  author   String?
+  language String
+  source   ContentSource @relation(fields: [sourceId], references: [id])
+  entries  TafsirEntry[]
+}
+
+model TafsirEntry {
+  tafsirSourceId Int
+  ayahId         Int
+  text           String
+  tafsirSource   TafsirSource @relation(fields: [tafsirSourceId], references: [id])
+  ayah           Ayah         @relation(fields: [ayahId], references: [id])
+
+  @@id([tafsirSourceId, ayahId])
+}
+
+model Reciter {
+  id       Int    @id @default(autoincrement())
+  sourceId Int    @unique
+  name     String
+  style    String?
+  source   ContentSource @relation(fields: [sourceId], references: [id])
+  files    AudioFile[]
+}
+
+model AudioFile {
+  id         Int    @id @default(autoincrement())
+  reciterId  Int
+  surahId    Int
+  url        String
+  durationMs Int?
+  reciter    Reciter @relation(fields: [reciterId], references: [id])
+  segments   AudioSegment[]
+
+  @@unique([reciterId, surahId])
+}
+
+model AudioSegment {
+  id          Int @id @default(autoincrement())
+  audioFileId Int
+  ayahNumber  Int
+  wordPosition Int
+  startMs     Int
+  endMs       Int
+  audioFile   AudioFile @relation(fields: [audioFileId], references: [id])
+
+  @@unique([audioFileId, ayahNumber, wordPosition])
+}
+
+// ───────────── Personal data (every row owned by a user) ─────────────
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  role          String   @default("user") // user | admin
+  createdAt     DateTime @default(now())
+  profile       UserProfile?
+  preferences   UserPreferences?
+  refreshTokens RefreshToken[]
+  bookmarkCollections BookmarkCollection[]
+  bookmarks     Bookmark[]
+  readingSessions ReadingSession[]
+  readingGoals  ReadingGoal[]
+  readingProgress ReadingProgress[]
+  listeningSessions ListeningSession[]
+  memorisationPlans MemorisationPlan[]
+  memorisationProgress MemorisationProgress[]
+  vocabularyProgress VocabularyProgress[]
+  personalNotes PersonalNote[]
+  reflections   Reflection[]
+  notifications Notification[]
+  passwordResets PasswordReset[]
+  displayName   String?
+  shareCode     String?  @unique
+  shareProgress Boolean  @default(false)
+  friendsSent     Friendship[] @relation("requester")
+  friendsReceived Friendship[] @relation("addressee")
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UserProfile {
+  userId      String  @id
+  displayName String?
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserPreferences {
+  userId        String  @id
+  translationId Int?
+  reciterId     Int?
+  arabicScript  String?
+  theme         String  @default("light")
+  language      String  @default("en")
+  syncEnabled   Boolean @default(true)
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BookmarkCollection {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  color     String?
+  clientUpdatedAt DateTime @default(now()) // last-write-wins ordering across devices
+  updatedAt DateTime @updatedAt            // server cursor for pull
+  deletedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookmarks Bookmark[]
+
+  @@index([userId, updatedAt])
+}
+
+model Bookmark {
+  id           String   @id // client-generated uuid for offline creation
+  userId       String
+  collectionId String?
+  surahId      Int
+  ayahNumber   Int
+  note         String?
+  clientUpdatedAt DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection   BookmarkCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, surahId, ayahNumber, collectionId])
+  @@index([userId, updatedAt])
+}
+
+model ReadingSession {
+  id         String   @id
+  userId     String
+  startedAt  DateTime
+  seconds    Int
+  versesRead Int
+  createdAt  DateTime @default(now()) // server cursor for pull
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model ReadingGoal {
+  id       String @id @default(uuid())
+  userId   String
+  minutes  Int
+  activeFrom DateTime @default(now())
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ReadingProgress {
+  userId     String
+  surahId    Int
+  ayahNumber Int // last read position
+  updatedAt  DateTime @updatedAt
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, surahId])
+}
+
+model ListeningSession {
+  id        String   @id
+  userId    String
+  reciterId Int?
+  surahId   Int
+  startedAt DateTime
+  seconds   Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+}
+
+model MemorisationPlan {
+  id         String   @id
+  userId     String
+  surahId    Int
+  fromAyah   Int
+  toAyah     Int
+  repeatCount Int     @default(3)
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+}
+
+model MemorisationProgress {
+  userId     String
+  surahId    Int
+  ayahNumber Int
+  status     String   // learning | reviewing | memorised (user-declared, never auto-assigned)
+  nextReviewAt DateTime?
+  intervalDays Int     @default(1)
+  box        Int      @default(0)
+  clientUpdatedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, surahId, ayahNumber])
+  @@index([userId, nextReviewAt])
+}
+
+model VocabularyProgress {
+  userId    String
+  wordKey   String // "surah:ayah:position" or lemma id once morphology is imported
+  box       Int      @default(0) // Leitner box
+  clientUpdatedAt DateTime @default(now())
+  nextReviewAt DateTime?
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, wordKey])
+}
+
+model PersonalNote {
+  id         String   @id
+  userId     String
+  surahId    Int
+  ayahNumber Int
+  body       String
+  clientUpdatedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+  @@index([userId, surahId, ayahNumber])
+}
+
+model Reflection {
+  id        String   @id
+  userId    String
+  title     String
+  body      String
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt])
+}
+
+model Notification {
+  id       String  @id @default(uuid())
+  userId   String
+  kind     String // daily | goal | revision | friday
+  hour     Int
+  weekday  Int?
+  enabled  Boolean @default(true)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Mutual-consent connection. A row starts 'pending' and only becomes 'accepted' when the addressee accepts.
+model Friendship {
+  id          String   @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("pending") // pending | accepted
+  createdAt   DateTime @default(now())
+  requester   User     @relation("requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User     @relation("addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}
