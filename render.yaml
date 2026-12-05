@@ -1,7 +1,7 @@
 # Render Blueprint: one Postgres database + the API. Create it from this repo (New > Blueprint) or let the Render connector read it.
 databases:
   - name: qul-db
-    plan: basic-256mb        # paid plan on purpose: free Postgres expires; change if you prefer
+    plan: free               # TEST ONLY: free Postgres is deleted after about 30 days. Move to a paid plan before real users.
     databaseName: qul
     user: qul
 
@@ -11,7 +11,7 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: starter            # free web services sleep, which makes sign-in slow
+    plan: free               # TEST ONLY: sleeps when idle, so the first request after a pause is slow. Use starter or higher for real users.
     healthCheckPath: /account-deletion
     autoDeploy: true
     envVars:
